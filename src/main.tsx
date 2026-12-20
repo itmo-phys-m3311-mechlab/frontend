@@ -71,10 +71,11 @@ function Measurement({ station, lang }: { station: Station, lang: Language }) {
   const status = useRef<HTMLSpanElement>(null)
   const failed = run.phase === 'disconnected' || run.phase === 'timeout'
   const running = run.phase === 'running'
+  const empty = run.phase === 'complete' && run.samples.length === 0
 
   useEffect(() => {
-    if (run.phase === 'waiting' || failed) status.current?.focus()
-  }, [run.phase, failed])
+    if (failed) status.current?.focus()
+  }, [failed])
 
   return (
     <main className="measurement">
@@ -90,17 +91,17 @@ function Measurement({ station, lang }: { station: Station, lang: Language }) {
         <h1>{t.measurement}</h1>
         <div className="controls">
           <span ref={status} role={failed ? 'alert' : 'status'} tabIndex={-1} className={run.phase}>
-            {t[run.phase]}
+            {empty ? t.noData : t[run.phase]}
           </span>
-          {failed && <button onClick={retry}>{t.retry}</button>}
-          {!failed && run.phase !== 'waiting' && (
+          {failed ? <button onClick={retry}>{t.retry}</button> : (
             <button onClick={running ? run.stop : run.start}>
               {running ? t.stop : t.start}
             </button>
           )}
         </div>
-        {run.phase === 'complete' && (
-          <Result id={station.id} lang={lang} samples={run.samples}
+        {run.saveFailed && run.samples.length > 0 && <p role="alert">{t.saveError}</p>}
+        {run.samples.length > 0 && (
+          <Result key={run.startedAt} id={station.id} lang={lang} samples={run.samples} running={running}
             expanded={Boolean(run.expanded)} onToggle={run.toggle} />
         )}
       </section>

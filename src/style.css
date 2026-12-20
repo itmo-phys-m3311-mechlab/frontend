@@ -146,15 +146,20 @@ aside h2 { font-size: 23px; line-height: 32px; margin-bottom: 4px; }
 
 section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .controls { gap: 18px; flex-wrap: wrap; }
-.waiting { color: #666; }
 
 figure h2 {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  column-gap: 12px;
   font-size: 17px;
   line-height: 34px;
   padding: 0 12px;
   background: #e1e1e1;
   border-radius: 5px 5px 0 0;
 }
+
+.latest { font-size: 14px; font-weight: normal; font-variant-numeric: tabular-nums; }
 
 .plot {
   position: relative;
@@ -219,8 +224,6 @@ figcaption {
 #readings { font-size: 14px; line-height: 19px; text-align: right; overflow-wrap: anywhere; }
 #readings :is(td, th) { padding: 0 12px; height: 29px; }
 #readings th { text-align: right; background: #f1f1f1; height: 32px; }
-#readings :is(td, th):first-child { text-align: left; }
-#readings th:last-child { width: 34.78%; }
 
 @media (max-width: 760px) {
   .measurement { grid-template-columns: minmax(0, 1fr); gap: 16px; }
@@ -241,5 +244,4 @@ figcaption {
   .plot { margin-right: 32px; }
   .plot g:nth-child(even) text:first-of-type { display: none; }
   #readings :is(td, th) { padding: 0 5px; }
-  #readings th:last-child { width: 43%; }
 }

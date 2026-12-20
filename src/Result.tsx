@@ -22,14 +22,20 @@ function axisLimit(max: number, resolution: number) {
   return Math.ceil(step / unit) * unit * divisions
 }
 
-function Chart({ lang, rows }: { lang: Language, rows: Reading[] }) {
+function Chart({ lang, rows, running }: { lang: Language, rows: Reading[], running: boolean }) {
   const t = labels[lang]
+  const latest = rows[rows.length - 1]
   const maxTime = axisLimit(rows.reduce((max, row) => Math.max(max, row.time), 0), 0.000001)
   const maxPosition = axisLimit(rows.reduce((max, row) => Math.max(max, row.position), 0), 0.1)
   const format = formatters(lang, 1)
   return (
     <figure>
-      <h2>{t.chart}</h2>
+      <h2>
+        {t.chart}
+        <span className="latest">
+          t = {latest.timeText} {t.seconds} · x = {latest.positionText} {t.cm}
+        </span>
+      </h2>
       <div className="plot">
         <svg aria-hidden="true">
           {Array.from({ length: divisions + 1 }, (_, i) => {
@@ -48,10 +54,10 @@ function Chart({ lang, rows }: { lang: Language, rows: Reading[] }) {
           <text className="unit" x="-48" y="43%" dy="5">x, {t.cm}</text>
           <text className="unit" x="48%" y="100%" dy="47">t, {t.seconds}</text>
         </svg>
-        {rows.map(({ sensor, time, position, timeText, positionText }, i) => {
-          const label = `${sensor} · ${timeText} ${t.seconds} · ${positionText} ${t.cm}`
+        {rows.map(({ time, position, timeText, positionText }, i) => {
+          const label = `${timeText} ${t.seconds} · ${positionText} ${t.cm}`
           return (
-            <span key={i} className="point" tabIndex={0} role="img" aria-label={label}
+            <span key={i} className="point" tabIndex={running ? -1 : 0} role="img" aria-label={label}
               data-left={time < maxTime / 2} data-low={position < maxPosition / 2}
               style={{ left: `${100 * time / maxTime}%`, bottom: `${100 * position / maxPosition}%` }}>
               <img src={point} alt="" />
@@ -68,20 +74,20 @@ type ResultProps = {
   id: string
   lang: Language
   samples: readonly Sample[]
+  running: boolean
   expanded: boolean
   onToggle: () => void
 }
 
-export function Result({ id, lang, samples, expanded, onToggle }: ResultProps) {
+export function Result({ id, lang, samples, running, expanded, onToggle }: ResultProps) {
   const t = labels[lang]
   const [error, setError] = useState(false)
   const name = `rail-${id}`
   const format = formatters(lang, 2)
-  const rows = samples.map(({ sensor_id, time_us, position_mm }) => {
+  const rows = samples.map(({ time_us, position_mm }) => {
     const time = time_us / 1_000_000
     const position = position_mm / 10
     return {
-      sensor: t.sensor + sensor_id,
       time, position,
       timeText: format.seconds(time),
       positionText: format.cm(position),
@@ -99,7 +105,7 @@ export function Result({ id, lang, samples, expanded, onToggle }: ResultProps) {
 
   return (
     <>
-      <Chart lang={lang} rows={rows} />
+      <Chart lang={lang} rows={rows} running={running} />
       <div>
         <div className="data-bar">
           <button aria-expanded={expanded} aria-controls="readings" onClick={onToggle}>
@@ -117,9 +123,8 @@ export function Result({ id, lang, samples, expanded, onToggle }: ResultProps) {
             <tr>{t.columns.map(column => <th key={column}>{column}</th>)}</tr>
           </thead>
           <tbody>
-            {expanded && rows.map(({ sensor, timeText, positionText }, i) => (
+            {expanded && rows.map(({ timeText, positionText }, i) => (
               <tr key={i}>
-                <td>{sensor}</td>
                 <td>{timeText}</td>
                 <td>{positionText}</td>
               </tr>

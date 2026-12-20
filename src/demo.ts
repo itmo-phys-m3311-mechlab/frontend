@@ -1,21 +1,13 @@
 import { useEffect, useState } from 'react'
 
-export type Sample = { sensor_id: number, time_us: number, position_mm: number }
+export type Sample = { time_us: number, position_mm: number }
 
-const samples: Record<string, Sample[]> = {
-  '01': [
-    { sensor_id: 1, time_us: 0, position_mm: 0 },
-    { sensor_id: 2, time_us: 500000, position_mm: 100 },
-    { sensor_id: 3, time_us: 810000, position_mm: 200 },
-    { sensor_id: 4, time_us: 1060000, position_mm: 300 },
-  ],
-  '03': [
-    { sensor_id: 1, time_us: 0, position_mm: 0 },
-    { sensor_id: 2, time_us: 730251, position_mm: 105 },
-    { sensor_id: 4, time_us: 1271230, position_mm: 315 },
-    { sensor_id: 5, time_us: 1451250, position_mm: 420 },
-    { sensor_id: 6, time_us: 1641154, position_mm: 525 },
-  ],
+function sampleAt(id: string, time_us: number): Sample {
+  const length = id === '01' ? 300 : 525
+  const travelTime = id === '01' ? 4_000_000 : 5_000_000
+  // The demo cart accelerates down the rail and rebounds at the lower end.
+  const progress = 1 - Math.abs(1 - (time_us / travelTime) % 2)
+  return { time_us, position_mm: Math.round(length * progress ** 2) }
 }
 
 const scenario = new URLSearchParams(location.search).get('demo')
@@ -118,53 +110,76 @@ export function useStations() {
   return { stations, active, conflict: Boolean(conflictId), offline: scenario === 'offline' }
 }
 
-const phases = ['ready', 'running', 'waiting', 'complete', 'disconnected', 'timeout'] as const
+const phases = ['ready', 'running', 'complete', 'disconnected', 'timeout'] as const
 
 type Run = {
   id: string
   phase: typeof phases[number]
-  deadline?: number
+  startedAt: number
+  samples: Sample[]
   expanded?: boolean
 }
 
 function restoreRun(id: string): Run {
   try {
     const saved = JSON.parse(sessionStorage.getItem(runKey) ?? 'null')
-    if (saved?.id === id && phases.includes(saved.phase)) {
-      const timed = saved.phase === 'waiting' || (saved.phase === 'running' && scenario === 'disconnect')
-      if (timed ? Number.isFinite(saved.deadline) : saved.deadline === undefined) return saved
-    }
+    if (saved?.id === id && phases.includes(saved.phase) && Number.isFinite(saved.startedAt)
+      && Array.isArray(saved.samples) && saved.samples.every((point: Sample) =>
+        Number.isSafeInteger(point?.time_us) && Number.isSafeInteger(point?.position_mm)
+      )) return saved
   } catch {
     sessionStorage.removeItem(runKey)
   }
-  return { id, phase: 'ready' }
+  return { id, phase: 'ready', startedAt: 0, samples: [] }
 }
+
+const now = () => performance.timeOrigin + performance.now()
 
 export function useMeasurement(id: string) {
   const [run, setRun] = useState(() => restoreRun(id))
+  const [saveFailed, setSaveFailed] = useState(false)
 
   useEffect(() => {
-    sessionStorage.setItem(runKey, JSON.stringify(run))
-    if (!run.deadline) return
-    const timer = setTimeout(() => {
-      if (scenario === 'disconnect') setRun({ id, phase: 'disconnected' })
-      else if (scenario === 'timeout') setRun({ id, phase: 'timeout' })
-      else setRun({ id, phase: 'complete' })
-    }, run.deadline - Date.now())
-    return () => clearTimeout(timer)
-  }, [run, id])
+    if (saveFailed) return
+    try {
+      sessionStorage.setItem(runKey, JSON.stringify(run))
+    } catch {
+      sessionStorage.removeItem(runKey)
+      setSaveFailed(true)
+    }
+  }, [run, saveFailed])
+
+  useEffect(() => {
+    if (run.phase !== 'running') return
+
+    const timer = setInterval(() => {
+      const elapsed = now() - run.startedAt
+      setRun(current => {
+        if (current.phase !== 'running' || current.startedAt !== run.startedAt) return current
+        if (scenario === 'timeout') {
+          return elapsed >= 5000 ? { ...current, phase: 'timeout' } : current
+        }
+        if (scenario === 'disconnect' && elapsed >= 1600) {
+          return { ...current, phase: 'disconnected' }
+        }
+        const point = sampleAt(id, Math.round(elapsed * 1000))
+        return { ...current, samples: [...current.samples, point] }
+      })
+    }, 250)
+    return () => clearInterval(timer)
+  }, [id, run.phase, run.startedAt])
 
   function start() {
-    setRun({ id, phase: 'running', deadline: scenario === 'disconnect' ? Date.now() + 1600 : undefined })
+    setSaveFailed(false)
+    setRun({ id, phase: 'running', startedAt: now(), samples: scenario === 'timeout' ? [] : [sampleAt(id, 0)] })
   }
 
   function stop() {
-    setRun({ id, phase: 'waiting', deadline: Date.now() + (scenario === 'timeout' ? 5000 : 1600) })
+    setRun(current => ({ ...current, phase: 'complete' }))
   }
 
   return {
-    ...run, start, stop,
-    samples: samples[id],
-    toggle: () => setRun({ ...run, expanded: !run.expanded }),
+    ...run, start, stop, saveFailed,
+    toggle: () => setRun(current => ({ ...current, expanded: !current.expanded })),
   }
 }
