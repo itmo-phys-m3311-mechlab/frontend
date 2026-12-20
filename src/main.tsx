@@ -1,17 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { labels, type Language } from './labels'
+import { retry, useMeasurement, useStations, type Station } from './demo'
 import { Result } from './Result'
 import logo from './assets/smartrail.svg'
 import ru from './assets/ru.svg'
 import uk from './assets/uk.svg'
 import './style.css'
-
-const stations = [
-  { id: '01', busySince: null },
-  { id: '02', busySince: Date.now() - (12 * 60 + 34) * 1000 },
-  { id: '03', busySince: null },
-]
 
 function Elapsed({ since }: { since: number }) {
   const [now, setNow] = useState(Date.now)
@@ -20,21 +15,35 @@ function Elapsed({ since }: { since: number }) {
     return () => clearInterval(timer)
   }, [])
 
-  const seconds = Math.floor((now - since) / 1000)
+  const seconds = Math.max(0, Math.floor((now - since) / 1000))
   const parts = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
   return <span className="elapsed">{parts.map(n => String(n).padStart(2, '0')).join(':')}</span>
 }
 
-function Stations({ lang }: { lang: Language }) {
+function Stations({ lang, stations, offline, conflict }: {
+  lang: Language
+  stations: Station[]
+  offline: boolean
+  conflict: boolean
+}) {
   const t = labels[lang]
   return (
     <main className="stations">
       <h1>{t.stations}</h1>
+      {conflict && <p className="notice" role="alert">{t.conflict}</p>}
       <table aria-label={t.stations}>
         <thead>
           <tr><th>{t.name}</th><th>{t.status}</th><th /></tr>
         </thead>
         <tbody>
+          {stations.length === 0 && (
+            <tr>
+              <td colSpan={3}>
+                <span role={offline ? 'alert' : 'status'}>{offline ? t.offline : t.empty}</span>
+                {' '}<button onClick={retry}>{t.retry}</button>
+              </td>
+            </tr>
+          )}
           {stations.map(({ id, busySince }) => (
             <tr key={id}>
               <td>{t.rail} {id}</td>
@@ -56,61 +65,56 @@ function Stations({ lang }: { lang: Language }) {
   )
 }
 
-type Phase = 'ready' | 'running' | 'waiting' | 'complete'
-
-function Measurement({ id, lang }: { id: string, lang: Language }) {
+function Measurement({ station, lang }: { station: Station, lang: Language }) {
   const t = labels[lang]
-  const [phase, setPhase] = useState<Phase>('ready')
-  const running = phase === 'running'
+  const run = useMeasurement(station.id)
+  const status = useRef<HTMLSpanElement>(null)
+  const failed = run.phase === 'disconnected' || run.phase === 'timeout'
+  const running = run.phase === 'running'
 
   useEffect(() => {
-    if (phase !== 'waiting') return
-    const timer = setTimeout(() => setPhase('complete'), 1600)
-    return () => clearTimeout(timer)
-  }, [phase])
+    if (run.phase === 'waiting' || failed) status.current?.focus()
+  }, [run.phase, failed])
 
   return (
     <main className="measurement">
       <aside>
         <a href="#">{t.back}</a>
         <div>
-          <h2>{t.rail} {id}</h2>
-          <p className="controller">{t.controller} LAB-{id}</p>
+          <h2>{t.rail} {station.id}</h2>
+          <p className="controller">{t.controller} {station.controller}</p>
         </div>
         <p>{t.description}</p>
       </aside>
       <section>
         <h1>{t.measurement}</h1>
         <div className="controls">
-          <span role="status" className={phase}>{t[phase]}</span>
-          {phase !== 'waiting' && (
-            <button onClick={() => setPhase(running ? 'waiting' : 'running')}>
+          <span ref={status} role={failed ? 'alert' : 'status'} tabIndex={-1} className={run.phase}>
+            {t[run.phase]}
+          </span>
+          {failed && <button onClick={retry}>{t.retry}</button>}
+          {!failed && run.phase !== 'waiting' && (
+            <button onClick={running ? run.stop : run.start}>
               {running ? t.stop : t.start}
             </button>
           )}
         </div>
-        {phase === 'complete' && <Result id={id} lang={lang} />}
+        {run.phase === 'complete' && (
+          <Result id={station.id} lang={lang} samples={run.samples}
+            expanded={Boolean(run.expanded)} onToggle={run.toggle} />
+        )}
       </section>
     </main>
   )
 }
 
-function selectedRail() {
-  return stations.find(s => !s.busySince && location.hash === `#rail-${s.id}`)?.id
-}
-
 function App() {
-  const [lang, setLang] = useState<Language>('ru')
-  const [id, setId] = useState(selectedRail)
-
-  useEffect(() => {
-    const update = () => setId(selectedRail())
-    window.addEventListener('hashchange', update)
-    return () => window.removeEventListener('hashchange', update)
-  }, [])
+  const [lang, setLang] = useState<Language>(() => sessionStorage.getItem('smartrail.lang') === 'en' ? 'en' : 'ru')
+  const { active, stations, conflict, offline } = useStations()
 
   useEffect(() => {
     document.documentElement.lang = lang
+    sessionStorage.setItem('smartrail.lang', lang)
   }, [lang])
 
   return (
@@ -127,7 +131,9 @@ function App() {
           </button>
         </div>
       </header>
-      {id ? <Measurement key={id} id={id} lang={lang} /> : <Stations lang={lang} />}
+      {active
+        ? <Measurement key={active.id} station={active} lang={lang} />
+        : <Stations stations={stations} conflict={conflict} offline={offline} lang={lang} />}
     </>
   )
 }

@@ -102,6 +102,8 @@ tbody tr:hover { background: #eaf2ff; }
 .stations :is(th, td):first-child { border-left: none; }
 .stations :is(th, td):last-child { border-right: none; }
 .stations tbody tr:last-child td { border-bottom: none; }
+.stations .notice, .stations td[colspan] { padding: 8px; }
+.stations td[colspan] button { margin: 2px 6px; }
 
 .available { font-weight: bold; color: green; }
 .busy { color: #00c; }
@@ -156,6 +158,7 @@ figure h2 {
 
 .plot {
   position: relative;
+  container-type: inline-size;
   height: 218px;
   margin: 14px 24px 54px 74px;
   font-size: 13px;
@@ -176,12 +179,16 @@ figure h2 {
   cursor: help;
 }
 
+.point:is(:hover, :focus) { z-index: 1; }
 .point:is(:hover, :focus)::after {
   content: attr(aria-label);
   position: absolute;
   top: 100%;
   right: 0;
-  white-space: nowrap;
+  width: max-content;
+  max-width: min(50cqw + 14px, 260px);
+  overflow-wrap: anywhere;
+  pointer-events: none;
   background: white;
   color: #171717;
   border: 1px solid #888;
@@ -190,7 +197,8 @@ figure h2 {
   box-shadow: 1px 2px 4px #0002;
 }
 
-.point:first-of-type::after { left: 0; right: auto; top: auto; bottom: 100%; }
+.point[data-left="true"]::after { left: 0; right: auto; }
+.point[data-low="true"]::after { top: auto; bottom: 100%; }
 
 figcaption {
   font-size: 13px;
@@ -208,7 +216,7 @@ figcaption {
 }
 
 .downloads { gap: 12px; font-size: 14px; line-height: 19px; }
-#readings { font-size: 14px; line-height: 19px; text-align: right; }
+#readings { font-size: 14px; line-height: 19px; text-align: right; overflow-wrap: anywhere; }
 #readings :is(td, th) { padding: 0 12px; height: 29px; }
 #readings th { text-align: right; background: #f1f1f1; height: 32px; }
 #readings :is(td, th):first-child { text-align: left; }
@@ -230,7 +238,8 @@ figcaption {
   .stations { font-size: 14px; }
   .stations td:last-child { font-size: 14px; }
   .controls { gap: 10px; }
-  .plot { margin-right: 18px; }
+  .plot { margin-right: 32px; }
+  .plot g:nth-child(even) text:first-of-type { display: none; }
   #readings :is(td, th) { padding: 0 5px; }
   #readings th:last-child { width: 43%; }
 }

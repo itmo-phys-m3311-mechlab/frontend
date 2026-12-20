@@ -1,24 +1,32 @@
 import { useState } from 'react'
-import { downloadCsv, downloadXlsx } from './download'
+import type { Sample } from './demo'
+import { downloadCsv, downloadXlsx, type Reading } from './download'
 import { labels, type Language } from './labels'
 import point from './assets/point.svg'
 
-const demoSamples = [
-  { time: 0, position: 0 },
-  { time: 0.50, position: 10 },
-  { time: 0.81, position: 20 },
-  { time: 1.06, position: 30 },
-]
+const divisions = 6
 
-function seconds(time: number, lang: Language, digits = 2) {
-  return time.toFixed(digits).replace('.', lang === 'ru' ? ',' : '.')
+function formatters(lang: Language, minimumSecondsDigits: number) {
+  const seconds = new Intl.NumberFormat(lang, {
+    useGrouping: false,
+    minimumFractionDigits: minimumSecondsDigits,
+    maximumFractionDigits: 6,
+  })
+  const cm = new Intl.NumberFormat(lang, { useGrouping: false, maximumFractionDigits: 1 })
+  return { seconds: seconds.format, cm: cm.format }
 }
 
-function Chart({ lang }: { lang: Language }) {
+function axisLimit(max: number, resolution: number) {
+  const step = Math.max(max / divisions, resolution)
+  const unit = 10 ** Math.floor(Math.log10(step))
+  return Math.ceil(step / unit) * unit * divisions
+}
+
+function Chart({ lang, rows }: { lang: Language, rows: Reading[] }) {
   const t = labels[lang]
-  const maxTime = 1.2
-  const maxPosition = 30
-  const divisions = 6
+  const maxTime = axisLimit(rows.reduce((max, row) => Math.max(max, row.time), 0), 0.000001)
+  const maxPosition = axisLimit(rows.reduce((max, row) => Math.max(max, row.position), 0), 0.1)
+  const format = formatters(lang, 1)
   return (
     <figure>
       <h2>{t.chart}</h2>
@@ -32,18 +40,19 @@ function Chart({ lang }: { lang: Language }) {
               <g key={i} className={i === 0 ? 'axis' : undefined}>
                 <line x1={x} x2={x} y2="100%" />
                 <line y1={y} y2={y} x2="100%" />
-                <text x={x} y="100%" dy="20">{seconds(fraction * maxTime, lang, 1)}</text>
-                <text textAnchor="end" y={y} dx="-10" dy="5">{fraction * maxPosition}</text>
+                <text x={x} y="100%" dy="20">{format.seconds(fraction * maxTime)}</text>
+                <text textAnchor="end" y={y} dx="-10" dy="5">{format.cm(fraction * maxPosition)}</text>
               </g>
             )
           })}
           <text className="unit" x="-48" y="43%" dy="5">x, {t.cm}</text>
           <text className="unit" x="48%" y="100%" dy="47">t, {t.seconds}</text>
         </svg>
-        {demoSamples.map(({ time, position }, i) => {
-          const label = `${t.sensor}${i + 1} · ${seconds(time, lang)} ${t.seconds} · ${position} ${t.cm}`
+        {rows.map(({ sensor, time, position, timeText, positionText }, i) => {
+          const label = `${sensor} · ${timeText} ${t.seconds} · ${positionText} ${t.cm}`
           return (
             <span key={i} className="point" tabIndex={0} role="img" aria-label={label}
+              data-left={time < maxTime / 2} data-low={position < maxPosition / 2}
               style={{ left: `${100 * time / maxTime}%`, bottom: `${100 * position / maxPosition}%` }}>
               <img src={point} alt="" />
             </span>
@@ -55,12 +64,29 @@ function Chart({ lang }: { lang: Language }) {
   )
 }
 
-export function Result({ id, lang }: { id: string, lang: Language }) {
+type ResultProps = {
+  id: string
+  lang: Language
+  samples: readonly Sample[]
+  expanded: boolean
+  onToggle: () => void
+}
+
+export function Result({ id, lang, samples, expanded, onToggle }: ResultProps) {
   const t = labels[lang]
-  const [expanded, setExpanded] = useState(false)
   const [error, setError] = useState(false)
   const name = `rail-${id}`
-  const rows = demoSamples.map(({ time, position }, i) => [t.sensor + (i + 1), time, position] as const)
+  const format = formatters(lang, 2)
+  const rows = samples.map(({ sensor_id, time_us, position_mm }) => {
+    const time = time_us / 1_000_000
+    const position = position_mm / 10
+    return {
+      sensor: t.sensor + sensor_id,
+      time, position,
+      timeText: format.seconds(time),
+      positionText: format.cm(position),
+    }
+  })
 
   async function saveXlsx() {
     setError(false)
@@ -73,10 +99,10 @@ export function Result({ id, lang }: { id: string, lang: Language }) {
 
   return (
     <>
-      <Chart lang={lang} />
+      <Chart lang={lang} rows={rows} />
       <div>
         <div className="data-bar">
-          <button aria-expanded={expanded} aria-controls="readings" onClick={() => setExpanded(!expanded)}>
+          <button aria-expanded={expanded} aria-controls="readings" onClick={onToggle}>
             {expanded ? '▾ ' + t.hide : '▸ ' + t.show}
           </button>
           <div className="downloads">
@@ -91,11 +117,11 @@ export function Result({ id, lang }: { id: string, lang: Language }) {
             <tr>{t.columns.map(column => <th key={column}>{column}</th>)}</tr>
           </thead>
           <tbody>
-            {rows.map(([sensor, time, position]) => (
-              <tr key={sensor}>
+            {expanded && rows.map(({ sensor, timeText, positionText }, i) => (
+              <tr key={i}>
                 <td>{sensor}</td>
-                <td>{seconds(time, lang)}</td>
-                <td>{position}</td>
+                <td>{timeText}</td>
+                <td>{positionText}</td>
               </tr>
             ))}
           </tbody>
