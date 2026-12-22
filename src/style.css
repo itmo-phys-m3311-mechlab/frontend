@@ -146,6 +146,8 @@ aside h2 { font-size: 23px; line-height: 32px; margin-bottom: 4px; }
 
 section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .controls { gap: 18px; flex-wrap: wrap; }
+.controls button:disabled { cursor: wait; color: #666; }
+.controls[role="alert"] button { color: #171717; }
 
 figure h2 {
   display: flex;
@@ -165,7 +167,7 @@ figure h2 {
   position: relative;
   container-type: inline-size;
   height: 218px;
-  margin: 14px 24px 54px 74px;
+  margin: 30px 34px 54px 74px;
   font-size: 13px;
   color: #666;
 }
@@ -176,6 +178,9 @@ figure h2 {
 .plot text { fill: currentColor; }
 .plot text:not([text-anchor]) { text-anchor: middle; }
 .plot .unit { font-size: 14px; }
+
+.cart { display: inline-flex; align-items: center; gap: 5px; }
+.cart-marker { display: block; width: 8px; height: 8px; }
 
 .point {
   position: absolute;
@@ -206,6 +211,9 @@ figure h2 {
 .point[data-low="true"]::after { top: auto; bottom: 100%; }
 
 figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
   font-size: 13px;
   line-height: 18px;
   color: #666;
@@ -224,6 +232,7 @@ figcaption {
 #readings { font-size: 14px; line-height: 19px; text-align: right; overflow-wrap: anywhere; }
 #readings :is(td, th) { padding: 0 12px; height: 29px; }
 #readings th { text-align: right; background: #f1f1f1; height: 32px; }
+#readings :is(td, th):first-child { text-align: center; width: 20%; }
 
 @media (max-width: 760px) {
   .measurement { grid-template-columns: minmax(0, 1fr); gap: 16px; }
@@ -243,5 +252,5 @@ figcaption {
   .controls { gap: 10px; }
   .plot { margin-right: 32px; }
   .plot g:nth-child(even) text:first-of-type { display: none; }
-  #readings :is(td, th) { padding: 0 5px; }
+  #readings :is(td, th) { padding: 2px; font-size: 13px; }
 }

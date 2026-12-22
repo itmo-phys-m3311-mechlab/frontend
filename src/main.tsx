@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { labels, type Language } from './labels'
-import { retry, useMeasurement, useStations, type Station } from './demo'
+import { retry, scenario, useStations, type Station } from './demo'
+import { useMeasurement } from './measurement'
 import { Result } from './Result'
 import logo from './assets/smartrail.svg'
 import ru from './assets/ru.svg'
@@ -65,13 +66,14 @@ function Stations({ lang, stations, offline, conflict }: {
   )
 }
 
-function Measurement({ station, lang }: { station: Station, lang: Language }) {
+function Measurement({ station, lang }: { station?: Station, lang: Language }) {
   const t = labels[lang]
-  const run = useMeasurement(station.id)
+  const run = useMeasurement(station?.id)
   const status = useRef<HTMLSpanElement>(null)
   const failed = run.phase === 'disconnected' || run.phase === 'timeout'
   const running = run.phase === 'running'
-  const empty = run.phase === 'complete' && run.samples.length === 0
+  const empty = run.samples.length === 0
+  const phase = run.pending ?? (empty && running ? 'waiting' : empty && run.phase === 'complete' ? 'noData' : run.phase)
 
   useEffect(() => {
     if (failed) status.current?.focus()
@@ -80,28 +82,43 @@ function Measurement({ station, lang }: { station: Station, lang: Language }) {
   return (
     <main className="measurement">
       <aside>
-        <a href="#">{t.back}</a>
-        <div>
-          <h2>{t.rail} {station.id}</h2>
-          <p className="controller">{t.controller} {station.controller}</p>
-        </div>
-        <p>{t.description}</p>
+        {station ? (
+          <>
+            <a href="#">{t.back}</a>
+            <div>
+              <h2>{t.rail} {station.id}</h2>
+              <p className="controller">{t.controller} {station.controller}</p>
+            </div>
+            <p>{t.description}</p>
+          </>
+        ) : (
+          <>
+            <h2>{t.setup}</h2>
+            <p>{t.liveDescription}</p>
+          </>
+        )}
       </aside>
       <section>
         <h1>{t.measurement}</h1>
         <div className="controls">
           <span ref={status} role={failed ? 'alert' : 'status'} tabIndex={-1} className={run.phase}>
-            {empty ? t.noData : t[run.phase]}
+            {t[phase]}
           </span>
           {failed ? <button onClick={retry}>{t.retry}</button> : (
-            <button onClick={running ? run.stop : run.start}>
+            <button disabled={Boolean(run.pending)} onClick={running ? run.stop : run.start}>
               {running ? t.stop : t.start}
             </button>
           )}
         </div>
-        {run.saveFailed && run.samples.length > 0 && <p role="alert">{t.saveError}</p>}
-        {run.samples.length > 0 && (
-          <Result key={run.startedAt} id={station.id} lang={lang} samples={run.samples} running={running}
+        {run.error && (
+          <div className="controls" role="alert">
+            {t[run.error]}
+            {run.error === 'readError' && <button disabled={Boolean(run.pending)} onClick={run.retryRead}>{t.retry}</button>}
+          </div>
+        )}
+        {run.saveFailed && !empty && <p role="alert">{t.saveError}</p>}
+        {!empty && (
+          <Result key={run.startedAt} id={station?.id} lang={lang} samples={run.samples} running={running}
             expanded={Boolean(run.expanded)} onToggle={run.toggle} />
         )}
       </section>
@@ -109,9 +126,15 @@ function Measurement({ station, lang }: { station: Station, lang: Language }) {
   )
 }
 
+function Demo({ lang }: { lang: Language }) {
+  const { active, stations, conflict, offline } = useStations()
+  return active
+    ? <Measurement key={active.id} station={active} lang={lang} />
+    : <Stations stations={stations} conflict={conflict} offline={offline} lang={lang} />
+}
+
 function App() {
   const [lang, setLang] = useState<Language>(() => sessionStorage.getItem('smartrail.lang') === 'en' ? 'en' : 'ru')
-  const { active, stations, conflict, offline } = useStations()
 
   useEffect(() => {
     document.documentElement.lang = lang
@@ -132,9 +155,7 @@ function App() {
           </button>
         </div>
       </header>
-      {active
-        ? <Measurement key={active.id} station={active} lang={lang} />
-        : <Stations stations={stations} conflict={conflict} offline={offline} lang={lang} />}
+      {scenario === null ? <Measurement lang={lang} /> : <Demo lang={lang} />}
     </>
   )
 }
